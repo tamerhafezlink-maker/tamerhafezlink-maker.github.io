@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /developer-analytics.html
+
+Sitemap: https://tamerhafezlink-maker.github.io/sitemap.xml
