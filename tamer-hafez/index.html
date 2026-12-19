@@ -56,8 +56,7 @@
   <p class="tags">LinkedIn · CV · Projects Gallery · DIJA Library</p>
 </main>
 
-<script>
-(function () {
+<script>(function () {
   var PRIMARY = "https://tamerhafezlink-tamer-portfolio.pages.dev/";
   var MIRROR  = "https://tamerhafezlink-maker.github.io/tamer-portfolio/";
   var TIMEOUT = 3500;
@@ -74,11 +73,38 @@
   if (params.get("force") === "backup") { showFallback(); return; }
   if (params.get("force") === "primary") { goPrimary(); return; }
 
-  var controller = new AbortController();
-  var timer = setTimeout(function () { controller.abort(); }, TIMEOUT);
-  fetch(PRIMARY + "?ping=" + Date.now(), { mode: "no-cors", cache: "no-store", signal: controller.signal })
-    .then(function () { clearTimeout(timer); goPrimary(); })
-    .catch(function () { clearTimeout(timer); showFallback(); });
+  var started = Date.now();
+  function left() { return Math.max(400, TIMEOUT - (Date.now() - started)); }
+
+  // Step 1: read the real status. The primary allows this page's origin (CORS),
+  // so a 403/404/500 that still opens a TCP connection is caught here — the
+  // visitor is sent to the mirror instead of landing on a broken page.
+  function probeStatus() {
+    var c = new AbortController();
+    var t = setTimeout(function () { c.abort(); }, left());
+    return fetch(PRIMARY + "?ping=" + Date.now(), { mode: "cors", cache: "no-store", signal: c.signal })
+      .then(
+        function (res) { clearTimeout(t); return res.ok ? "up" : "bad"; },
+        function () { clearTimeout(t); return "unknown"; }  // could not read: try step 2
+      );
+  }
+  // Step 2: only if the status could not be read at all (network down, or a
+  // CORS header change) fall back to the old "is the door open?" check.
+  function probeReach() {
+    var c = new AbortController();
+    var t = setTimeout(function () { c.abort(); }, left());
+    return fetch(PRIMARY + "?ping=" + Date.now(), { mode: "no-cors", cache: "no-store", signal: c.signal })
+      .then(function () { clearTimeout(t); return "up"; })
+      .catch(function () { clearTimeout(t); return "down"; });
+  }
+
+  probeStatus().then(function (state) {
+    if (state === "up") { goPrimary(); return; }
+    if (state === "bad") { showFallback(); return; }        // 403/404/500 → mirror
+    return probeReach().then(function (r) {                 // unknown → door check
+      r === "up" ? goPrimary() : showFallback();
+    });
+  }).catch(function () { showFallback(); });
 })();
 </script>
 </body>
