@@ -62,13 +62,23 @@
   var TIMEOUT = 3500;
   var hash = location.hash || "";
   var params = new URLSearchParams(location.search);
+  // FIX: only the hash used to survive the hop, so campaign tags such as
+  // ?utm_source=linkedin were dropped and every arrival landed as "Direct"
+  // in the analytics. Both destinations now receive the query string minus the
+  // gate's own switches (force / ping).
+  var forward = new URLSearchParams(location.search);
+  forward.delete("force");
+  forward.delete("ping");
+  // ?internal=1 / ?owner=1 are forwarded on purpose: the owner opens the short
+  // link, and the portfolio records that device as the owner's own.
+  var carryQ = forward.toString() ? ("?" + forward.toString()) : "";
 
   function showFallback() {
     document.getElementById("state").classList.add("hide");
     document.getElementById("fallback").classList.remove("hide");
-    setTimeout(function () { location.replace(MIRROR + hash); }, 1400);
+    setTimeout(function () { location.replace(MIRROR + carryQ + hash); }, 1400);
   }
-  function goPrimary() { location.replace(PRIMARY + hash); }
+  function goPrimary() { location.replace(PRIMARY + carryQ + hash); }
 
   if (params.get("force") === "backup") { showFallback(); return; }
   if (params.get("force") === "primary") { goPrimary(); return; }
