@@ -906,9 +906,9 @@
   function exportCSV() {
     const events = eventsInRange(state.from, state.to);
     const rows = filteredLog(events);
-    const headers = ['Date & Time', 'Event', 'Source', 'Country', 'City', 'Device', 'Browser', 'OS', 'Section', 'Data Type'];
+    const headers = ['Date & Time', 'Event', 'Source', 'UTM Source', 'UTM Region', 'Country', 'City', 'Device', 'Browser', 'OS', 'Section', 'Data Type'];
     const lines = [headers.join(',')].concat(rows.map(function (event) {
-      return [event.timestamp, event.type, event.source, countryName(event.country), event.city, event.device, event.browser, event.os, event.section || '', eventDataType(event)].map(function (value) {
+      return [event.timestamp, event.type, event.source, event.utmSource || event.utm_source || '', event.utmRegion || event.utm_region || '', countryName(event.country), event.city, event.device, event.browser, event.os, event.section || '', eventDataType(event)].map(function (value) {
         return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
       }).join(',');
     }));
