@@ -1,0 +1,21 @@
+{
+    "name": "Smart Board Tech Delivery",
+    "short_name": "SB Tech",
+    "description": "Smart Board Egypt Technician Delivery Portal",
+    "start_url": "./index.html",
+    "display": "standalone",
+    "background_color": "#f0f2f5",
+    "theme_color": "#27ae60",
+    "icons": [
+        {
+            "src": "icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
