@@ -8,6 +8,7 @@ const SHEETS = {
   sessions: ['token', 'user_id', 'expires_at'],
   requests: ['id', 'created_at', 'updated_at', 'client_name', 'client_phone', 'client_address', 'serial_number', 'issue_type', 'notes', 'status', 'assigned_to'],
   reports: ['id', 'request_id', 'technician_id', 'technician_name', 'report_type', 'screen_serial', 'work_done', 'parts_used', 'result', 'created_at'],
+  field_reports: ['id', 'created_at', 'report_date', 'technician_id', 'technician_name', 'report_type', 'customer_name', 'customer_phone', 'customer_address', 'serial_number', 'work_done', 'parts_used', 'result', 'notes'],
 };
 const ISSUE_MAX = 2000;
 const REQUEST_STATUSES = ['new', 'assigned', 'in_progress', 'done'];
@@ -160,7 +161,7 @@ function publicRequest_(r, names) {
 
 function listRequests_(user, b) {
   let list = rows_('requests');
-  if (user.role === 'tech') list = list.filter((r) => String(r.assigned_to) === String(user.id));
+  if (user.role === 'tech') return { requests: [] }; // الفني لا يرى طلبات العملاء
   if (b.status && REQUEST_STATUSES.indexOf(b.status) !== -1) list = list.filter((r) => r.status === b.status);
   list.sort((a, c) => Number(c.created_at) - Number(a.created_at));
   const names = techNames_();
@@ -202,7 +203,7 @@ function listTechs_() {
 
 // ---------- تقارير التركيب والصيانة ----------
 function createReport_(user, b) {
-  if (user.role !== 'tech') fail_('forbidden');
+  fail_('forbidden'); // تم فصل تقارير الفنيين عن طلبات العملاء
   const requestId = Number(b.request_id);
   const reportType = str_(b.report_type);
   const workDone = str_(b.work_done);
@@ -256,6 +257,42 @@ function listReports_(b) {
   };
 }
 
+// ---------- تقارير التركيب والصيانة الخارجية (للفنيين فقط) ----------
+function createFieldReport_(user, b) {
+  if (user.role !== 'tech') fail_('forbidden');
+  const reportType = str_(b.report_type);
+  const workDone = str_(b.work_done);
+  const result = str_(b.result) || 'completed';
+  if (['installation', 'maintenance'].indexOf(reportType) === -1) fail_('نوع الزيارة غير صالح');
+  if (!workDone) fail_('يرجى كتابة ما تم تنفيذه');
+  if (REPORT_RESULTS.indexOf(result) === -1) fail_('النتيجة غير صالحة');
+
+  const f = {
+    customer_name: str_(b.customer_name),
+    customer_phone: str_(b.customer_phone),
+    customer_address: str_(b.customer_address),
+    serial_number: str_(b.serial_number),
+    parts_used: str_(b.parts_used),
+    notes: str_(b.notes),
+  };
+  if (!f.customer_name) fail_('يرجى كتابة اسم العميل');
+  Object.keys(f).forEach((k) => { if (f[k].length > ISSUE_MAX) fail_('النص طويل جداً'); });
+  if (workDone.length > ISSUE_MAX) fail_('النص طويل جداً');
+
+  const id = nextId_('field_reports');
+  append_('field_reports', Object.assign({
+    id: id,
+    created_at: Date.now(),
+    report_date: str_(b.report_date),
+    technician_id: user.id,
+    technician_name: user.display_name,
+    report_type: reportType,
+    work_done: workDone,
+    result: result,
+  }, f));
+  return { id: id, code: 'FR-' + id };
+}
+
 // ---------- نقطة الدخول ----------
 function doGet() {
   return json_({ ok: true, service: 'smartboard' });
@@ -281,6 +318,7 @@ function doPost(e) {
       case 'updateRequest': return json_(updateRequest_(user, b));
       case 'listTechs': return json_(listTechs_());
       case 'createReport': return json_(createReport_(user, b));
+      case 'createFieldReport': return json_(createFieldReport_(user, b));
       case 'listReports': return json_(listReports_(b));
       default: fail_('إجراء غير معروف');
     }
