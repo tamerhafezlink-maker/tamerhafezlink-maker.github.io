@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>SMART BOARD - لوحة الدعم</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f0f2f5; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        .app-header { background-color: #0056b3; color: #fff; padding: 18px 20px; border-radius: 0 0 20px 20px; margin-bottom: 20px; }
+        .card-req { border: 0; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.06); background: #fff; }
+    </style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="config.js"></script>
+<script src="staff-common.js"></script>
+<script>
+(function () {
+    const ROLE = 'support';
+    const root = document.getElementById('app');
+    let listEl, filterEl, techs = [];
+
+    function logout() {
+        SB.api('/api/logout', { method: 'POST' }).catch(() => {});
+        SB.clear();
+        boot();
+    }
+
+    function boot() {
+        const s = SB.session();
+        if (!s || s.role !== ROLE) return SB.renderLogin(root, ROLE, boot);
+        show(s);
+    }
+
+    function show(s) {
+        filterEl = SB.select([['', 'كل الطلبات']].concat(Object.entries(SB.STATUS).map(([k, [t]]) => [k, t])), '');
+        filterEl.addEventListener('change', load);
+        listEl = SB.el('div', { class: 'vstack gap-3' });
+        root.replaceChildren(
+            SB.header('لوحة الدعم الفني', 'مرحباً ' + s.name, logout),
+            SB.el('div', { class: 'container pb-4' }, [
+                SB.el('div', { class: 'row g-2 align-items-center mb-3' }, [
+                    SB.el('div', { class: 'col-auto fw-bold', text: 'تصفية حسب الحالة:' }),
+                    SB.el('div', { class: 'col-auto' }, filterEl),
+                    SB.el('div', { class: 'col-auto' }, SB.el('button', { class: 'btn btn-outline-primary btn-sm', text: 'تحديث', onclick: load })),
+                ]),
+                listEl,
+            ])
+        );
+        load();
+    }
+
+    function line(icon, text) {
+        return SB.el('div', { class: 'small mb-1', text: icon + ' ' + text });
+    }
+
+    function labeled(label, control) {
+        return SB.el('div', { class: 'col-6' }, [
+            SB.el('label', { class: 'form-label small text-secondary fw-bold', text: label }),
+            control,
+        ]);
+    }
+
+    function reportView(rp) {
+        const type = rp.report_type === 'installation' ? 'تركيب' : 'صيانة';
+        const result = rp.result === 'completed' ? 'تم الإنجاز' : 'يحتاج متابعة';
+        return SB.el('div', { class: 'border rounded-3 p-2 mb-2 small' }, [
+            SB.el('div', { class: 'fw-bold', text: type + ' · ' + rp.technician_name + ' · ' + SB.date(rp.created_at) }),
+            SB.el('div', { text: 'ما تم تنفيذه: ' + rp.work_done }),
+            rp.parts_used ? SB.el('div', { text: 'القطع: ' + rp.parts_used }) : null,
+            rp.screen_serial ? SB.el('div', { text: 'السيريال: ' + rp.screen_serial }) : null,
+            SB.el('div', { text: 'النتيجة: ' + result }),
+        ]);
+    }
+
+    function card(r) {
+        const assign = SB.select(
+            [['', '— غير معيّن —']].concat(techs.map((t) => [String(t.id), t.display_name])),
+            r.assigned_to || ''
+        );
+        const status = SB.select(Object.entries(SB.STATUS).map(([k, [t]]) => [k, t]), r.status);
+        const saveMsg = SB.el('small', { class: 'text-success ms-2' });
+
+        const saveBtn = SB.el('button', {
+            class: 'btn btn-primary btn-sm',
+            text: 'حفظ',
+            onclick: async () => {
+                saveBtn.disabled = true;
+                try {
+                    await SB.api('/api/requests/' + r.id, {
+                        method: 'PATCH',
+                        body: { assigned_to: assign.value ? Number(assign.value) : null, status: status.value },
+                    });
+                    saveMsg.textContent = 'تم الحفظ ✓';
+                } catch (e) {
+                    saveMsg.className = 'text-danger ms-2';
+                    saveMsg.textContent = e.message;
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            },
+        });
+
+        const history = SB.el('div', { class: 'mt-2' });
+        const repBtn = SB.el('button', {
+            class: 'btn btn-outline-secondary btn-sm',
+            text: 'عرض التقارير',
+            onclick: async () => {
+                history.replaceChildren(SB.el('small', { class: 'text-muted', text: 'جارٍ التحميل...' }));
+                try {
+                    const { reports } = await SB.api('/api/reports?request_id=' + r.id);
+                    history.replaceChildren(...(reports.length
+                        ? reports.map(reportView)
+                        : [SB.el('small', { class: 'text-muted', text: 'لا توجد تقارير لهذا الطلب بعد' })]));
+                } catch (e) {
+                    history.replaceChildren(SB.alert(e.message));
+                }
+            },
+        });
+
+        return SB.el('div', { class: 'card card-req p-3' }, [
+            SB.el('div', { class: 'd-flex justify-content-between align-items-center mb-2' }, [
+                SB.el('strong', { text: 'SB-' + r.id }),
+                SB.el('span', {}, SB.badge(r.status)),
+            ]),
+            SB.el('div', { class: 'fw-bold mb-1', text: r.client_name }),
+            line('📱', r.client_phone),
+            line('📍', r.client_address),
+            line('📟 السيريال:', r.serial_number || 'غير متوفر'),
+            line('⚠️', r.issue_type),
+            line('📝', r.notes),
+            line('🕒', SB.date(r.created_at)),
+            SB.el('div', { class: 'row g-2 mt-2' }, [labeled('الفني المسؤول', assign), labeled('الحالة', status)]),
+            SB.el('div', { class: 'd-flex align-items-center mt-3' }, [saveBtn, saveMsg]),
+            SB.el('div', { class: 'mt-2' }, repBtn),
+            history,
+        ]);
+    }
+
+    async function load() {
+        listEl.replaceChildren(SB.el('div', { class: 'text-muted', text: 'جارٍ التحميل...' }));
+        try {
+            const f = filterEl.value;
+            const [{ requests }, tech] = await Promise.all([
+                SB.api('/api/requests' + (f ? '?status=' + f : '')),
+                techs.length ? { technicians: techs } : SB.api('/api/technicians'),
+            ]);
+            techs = tech.technicians;
+            listEl.replaceChildren(...(requests.length
+                ? requests.map(card)
+                : [SB.el('div', { class: 'text-muted', text: 'لا توجد طلبات' })]));
+        } catch (e) {
+            listEl.replaceChildren(SB.alert(e.message));
+        }
+    }
+
+    boot();
+})();
+</script>
+</body>
+</html>

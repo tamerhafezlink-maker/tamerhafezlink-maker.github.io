@@ -173,7 +173,8 @@
         
         <div class="text-center text-muted small pb-4">
             SMART BOARD EGYPT &copy; 2026<br>
-            Customer Support Dept.
+            Customer Support Dept.<br>
+            <a href="tech.html">دخول الفنيين</a> · <a href="support.html">دخول الدعم</a>
         </div>
     </div>
 
@@ -181,53 +182,75 @@
     
     
     
+    <script src="config.js"></script>
     <script>
-        // ضع رقم الواتساب الخاص بالشركة هنا (مع كود الدولة وبدون علامة +)
-        const WHATSAPP_NUMBER = "2035535505"; // رقم واتساب الصيانة (مع كود الدولة وبدون +)
-
         const form = document.getElementById('maintenanceForm');
-        
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
-            
-            const clientName = document.getElementById('clientName').value;
-            const clientPhone = document.getElementById('clientPhone').value;
-            const clientAddress = document.getElementById('clientAddress').value;
-            const serialNumber = document.getElementById('serialNumber').value || "غير متوفر";
-            const issueType = document.getElementById('issueType').value;
-            const notes = document.getElementById('notes').value;
+        const statusMsg = document.getElementById('messageStatus');
+        const val = (id) => document.getElementById(id).value.trim();
 
-            // تنسيق رسالة الواتساب بشكل جميل
+        function showStatus(kind, html) {
+            statusMsg.style.display = 'block';
+            statusMsg.className = "alert alert-" + kind + " text-center fw-bold small rounded-4 py-2 mt-3";
+            statusMsg.innerHTML = html;
+        }
+
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+
+            const data = {
+                client_name: val('clientName'),
+                client_phone: val('clientPhone'),
+                client_address: val('clientAddress'),
+                serial_number: val('serialNumber'),
+                issue_type: val('issueType'),
+                notes: val('notes')
+            };
+
+            // فتح نافذة فارغة الآن (قبل أي انتظار) حتى لا يحجبها المتصفح
+            const waWin = window.open('', '_blank');
+
+            // 1) حفظ الطلب في نظام الدعم
+            let code = '';
+            let saveError = '';
+            try {
+                const base = (window.SB_CONFIG.API_BASE || '').replace(/\/+$/, '');
+                const res = await fetch(base + '/api/requests', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(json.error || 'تعذر الحفظ');
+                code = json.code;
+            } catch (e) {
+                saveError = e.message;
+            }
+
+            // 2) تحويل الطلب إلى واتساب الصيانة (كنسخة احتياطية أيضاً)
+            const codeLine = code ? `\n🔖 *رقم الطلب:* ${code}` : '';
             const message = `*طلب صيانة جديد* 🛠️
 ------------------------
-👤 *اسم العميل/المؤسسة:* ${clientName}
-📱 *رقم للتواصل:* ${clientPhone}
-📍 *العنوان:* ${clientAddress}
-📟 *السيريال نمبر:* ${serialNumber}
-⚠️ *نوع المشكلة:* ${issueType}
+👤 *اسم العميل/المؤسسة:* ${data.client_name}
+📱 *رقم للتواصل:* ${data.client_phone}
+📍 *العنوان:* ${data.client_address}
+📟 *السيريال نمبر:* ${data.serial_number || "غير متوفر"}
+⚠️ *نوع المشكلة:* ${data.issue_type}${codeLine}
 
 📝 *التفاصيل:*
-${notes}`;
+${data.notes}`;
+            const waUrl = `https://wa.me/${window.SB_CONFIG.WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+            if (waWin) waWin.location.href = waUrl; else window.location.href = waUrl;
 
-            // تحويل النص ليكون متوافقاً مع الروابط
-            const encodedMessage = encodeURIComponent(message);
-            
-            // فتح الواتساب
-            const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodedMessage}`;
+            if (code) {
+                showStatus('success', '<i class="bi bi-check-circle"></i> تم تسجيل طلبك برقم <b>' + code + '</b> وتحويلك للواتساب لتأكيده.');
+            } else {
+                showStatus('warning', '<i class="bi bi-exclamation-triangle"></i> تم تحويلك للواتساب لإرسال الطلب، ' + 'تعذر تسجيله في النظام (' + saveError + ').');
+            }
 
-            // فتح الواتساب
-            window.open(waUrl, '_blank');
-            
-            // إظهار رسالة نجاح وتفريغ الحقول
-            const statusMsg = document.getElementById('messageStatus');
-            statusMsg.style.display = 'block';
-            statusMsg.className = "alert alert-success text-center fw-bold small rounded-4 py-2 mt-3";
-            statusMsg.innerHTML = '<i class="bi bi-check-circle"></i> تم تحويلك للواتساب لإرسال الطلب!';
-            
-            setTimeout(() => {
-                form.reset();
-                window.location.reload(true);
-            }, 3000);
+            form.reset();
+            btn.disabled = false;
         });
 
         if ('serviceWorker' in navigator) {
