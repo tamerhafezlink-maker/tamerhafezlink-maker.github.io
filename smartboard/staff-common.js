@@ -1,4 +1,4 @@
-// أدوات مشتركة لصفحات الفنيين والدعم
+// أدوات مشتركة لصفحات الفنيين والدعم (تتصل بـ Google Apps Script)
 (function () {
   const KEY = 'sb_session';
   const STATUS = {
@@ -8,11 +8,26 @@
     done: ['مكتمل', 'bg-success'],
   };
 
+  // تحويل مسارات REST القديمة إلى إجراءات (action) ترسل إلى Apps Script
+  function route(path, method, body) {
+    const parts = path.split('?');
+    const p = parts[0];
+    const qs = new URLSearchParams(parts[1] || '');
+    let m;
+    if (method === 'GET' && p === '/api/requests') return ['listRequests', { status: qs.get('status') || '' }];
+    if (method === 'PATCH' && (m = p.match(/^\/api\/requests\/(\d+)$/))) return ['updateRequest', Object.assign({ id: Number(m[1]) }, body || {})];
+    if (method === 'GET' && p === '/api/technicians') return ['listTechs', {}];
+    if (method === 'POST' && p === '/api/reports') return ['createReport', body || {}];
+    if (method === 'GET' && p === '/api/reports') return ['listReports', { request_id: qs.get('request_id') || '' }];
+    if (method === 'POST' && p === '/api/logout') return ['logout', {}];
+    throw new Error('إجراء غير مدعوم');
+  }
+
   const SB = {
     STATUS,
 
     base() {
-      return String((window.SB_CONFIG && window.SB_CONFIG.API_BASE) || '').replace(/\/+$/, '');
+      return String((window.SB_CONFIG && window.SB_CONFIG.API_BASE) || '');
     },
 
     session() {
@@ -21,23 +36,28 @@
     save(s) { sessionStorage.setItem(KEY, JSON.stringify(s)); },
     clear() { sessionStorage.removeItem(KEY); },
 
-    async api(path, opts = {}) {
+    // نرسل POST بنص عادي (text/plain) لتجنب مشكلة CORS المسبقة مع Apps Script
+    async call(action, payload = {}) {
       const s = SB.session();
-      const headers = { 'content-type': 'application/json' };
-      if (s) headers.authorization = 'Bearer ' + s.token;
-      const res = await fetch(SB.base() + path, {
-        method: opts.method || 'GET',
-        headers,
-        body: opts.body ? JSON.stringify(opts.body) : undefined,
+      const res = await fetch(SB.base(), {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action, token: s ? s.token : '' }, payload)),
       });
-      if (res.status === 401 && s) {
+      let data;
+      try { data = await res.json(); } catch (e) { throw new Error('تعذر الاتصال بالخادم'); }
+      if (data.error === 'unauthorized' && s) {
         SB.clear();
         location.reload();
         throw new Error('انتهت الجلسة، يرجى تسجيل الدخول مجدداً');
       }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'تعذر الاتصال بالخادم');
+      if (data.error) throw new Error(data.error);
       return data;
+    },
+
+    api(path, opts = {}) {
+      const [action, payload] = route(path, opts.method || 'GET', opts.body);
+      return SB.call(action, payload);
     },
 
     // إنشاء عناصر DOM بأمان (بدون innerHTML) لتجنب حقن الكود
@@ -97,20 +117,14 @@
         msg.classList.add('d-none');
         btn.disabled = true;
         try {
-          const res = await fetch(SB.base() + '/api/login', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ username: user.value, pin: pin.value }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data.error === 'invalid credentials' ? 'اسم المستخدم أو رقم الدخول غير صحيح' : 'تعذر تسجيل الدخول');
-          }
+          const data = await SB.call('login', { username: user.value, pin: pin.value });
           if (data.role !== role) throw new Error('هذا الحساب ليس لديه صلاحية لهذه الصفحة');
           SB.save({ token: data.token, role: data.role, name: data.display_name });
           onOk();
         } catch (x) {
-          msg.textContent = x.message;
+          msg.textContent = x.message === 'invalid credentials'
+            ? 'اسم المستخدم أو رقم الدخول غير صحيح'
+            : x.message;
           msg.classList.remove('d-none');
         } finally {
           btn.disabled = false;

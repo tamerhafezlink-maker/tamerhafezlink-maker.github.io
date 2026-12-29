@@ -215,11 +215,10 @@
             let code = '';
             let saveError = '';
             try {
-                const base = (window.SB_CONFIG.API_BASE || '').replace(/\/+$/, '');
-                const res = await fetch(base + '/api/requests', {
+                const res = await fetch(window.SB_CONFIG.API_BASE, {
                     method: 'POST',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify(data)
+                    headers: { 'content-type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(Object.assign({ action: 'createRequest' }, data))
                 });
                 const json = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(json.error || 'تعذر الحفظ');
