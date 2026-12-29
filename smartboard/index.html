@@ -221,24 +221,28 @@
                     body: JSON.stringify(Object.assign({ action: 'createRequest' }, data))
                 });
                 const json = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(json.error || 'تعذر الحفظ');
+                if (!res.ok || json.error) throw new Error(json.error || 'تعذر الحفظ');
                 code = json.code;
             } catch (e) {
                 saveError = e.message;
             }
 
-            // 2) تحويل الطلب إلى واتساب الصيانة (كنسخة احتياطية أيضاً)
-            const codeLine = code ? `\n🔖 *رقم الطلب:* ${code}` : '';
-            const message = `*طلب صيانة جديد* 🛠️
+            // 2) فتح واتساب الصيانة: برقم الشكوى فقط إذا تم الحفظ، وببيانات الطلب كاملة كحل احتياطي
+            let message;
+            if (code) {
+                message = `طلب صيانة جديد - رقم الشكوى: ${code}`;
+            } else {
+                message = `*طلب صيانة جديد* 🛠️
 ------------------------
 👤 *اسم العميل/المؤسسة:* ${data.client_name}
 📱 *رقم للتواصل:* ${data.client_phone}
 📍 *العنوان:* ${data.client_address}
 📟 *السيريال نمبر:* ${data.serial_number || "غير متوفر"}
-⚠️ *نوع المشكلة:* ${data.issue_type}${codeLine}
+⚠️ *نوع المشكلة:* ${data.issue_type}
 
 📝 *التفاصيل:*
 ${data.notes}`;
+            }
             const waUrl = `https://wa.me/${window.SB_CONFIG.WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
             if (waWin) waWin.location.href = waUrl; else window.location.href = waUrl;
 
