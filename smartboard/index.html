@@ -183,7 +183,7 @@
     
     <script>
         // ضع رقم الواتساب الخاص بالشركة هنا (مع كود الدولة وبدون علامة +)
-        const WHATSAPP_NUMBER = "2035535505"; // استبدل هذا الرقم برقمكم
+        const WHATSAPP_NUMBERS = ["2035535505", "201507652516"]; // أرقام الواتساب (مع كود الدولة وبدون +)
 
         const form = document.getElementById('maintenanceForm');
         
@@ -211,10 +211,13 @@ ${notes}`;
 
             // تحويل النص ليكون متوافقاً مع الروابط
             const encodedMessage = encodeURIComponent(message);
-            const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodedMessage}`;
             
             // فتح الواتساب
-            window.open(waUrl, '_blank');
+            // فتح الواتساب لكل رقم (واحد تلو الآخر)
+            WHATSAPP_NUMBERS.forEach((num, i) => {
+                const url = `https://wa.me/${num}?text=${encodedMessage}`;
+                setTimeout(() => window.open(url, '_blank'), i * 1200);
+            });
             
             // إظهار رسالة نجاح وتفريغ الحقول
             const statusMsg = document.getElementById('messageStatus');
