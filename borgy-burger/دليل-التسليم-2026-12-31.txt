@@ -57,6 +57,24 @@ v16.14.53: https://drive.google.com/file/d/19Q6fcCtNJW3NCkEGAgCxdv7BloNCqHAQ/vie
   موجود في باك أب 30-12 16:49 فقط.
 
 ===========================================
+7) تمبلت العملاء الجدد (v16.14.55) — جديد
+===========================================
+RestaurantHub-CLIENT-TEMPLATE-BLANK-v16.14.55.zip
+· 7 ملفات · 554,329 بايت · md5 017a23dcf2034778a9ec77d6735f3713
+· الرابط: https://drive.google.com/file/d/1GkEeyM_b_HIJx2AGbkLqdwyO5ue5Kk0E/view
+· عام (مفيهوش أي بيانات) — جاهز للبيع/التسليم لأي عميل جديد
+· منيو تجريبي 57 صنف · صفر طلبات · صفر عملاء · صفر مخزون
+· من غير أي اسم أو أثر لبرعي · اسم التطبيق RestaurantHub
+· ملف المزامنة بتاعه: RestaurantHub-data-v1.json
+· الدخول الافتراضي: owner/12345 و cashier/1234 (لازم يتغيروا)
+
+التعليمات:
+https://drive.google.com/file/d/1YvJWK-kht1SoQGoWJObTkSZh5kxuD4u8/view
+
+دليل التسليم:
+https://drive.google.com/file/d/15kSncq8ewl5ElJaAQ4ecQRSn9mXpAzWd/view
+
+===========================================
 6) اللي لسه مفتوح (بموافقتك)
 ===========================================
 1. إضافة مصروف الـ 300 جنيه للكلاود.
