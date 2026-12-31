@@ -49,7 +49,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RestaurantHub">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.RH_CLEAN_BUILD = 1; window.RH_BUILD_TAG = 'BORGY-ANNUAL-v16.14.51-POS-STOCK-TRUTH'; /* locked client build */</script>
+<script>window.RH_CLEAN_BUILD = 1; window.RH_BUILD_TAG = 'BORGY-ANNUAL-v16.14.52-STOCK-BADGE-ONLY'; /* locked client build */</script>
 <script>
 /* Early IndexedDB opener. No data access happens until the local app boot code runs. */
 (function(w){
@@ -1269,7 +1269,7 @@ window.ICONS = P;
    · Static HTML uses data-i18n / data-i18n-ph / data-i18n-label
    ============================================================ */
 window.RH = window.RH || {};
-window.RH.BUILD = 'v16.14.51';
+window.RH.BUILD = 'v16.14.52';
 document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('login-build'); if(el) el.textContent = 'الإصدار '+window.RH.BUILD+' · مفعّل حتى 19 أكتوبر 2027'; });
 /* AUTO-INVENTORY: first boot after update — base ingredients (stock 0) + auto
    recipes for every product without one, so POS sales deduct stock immediately. */
@@ -3866,23 +3866,11 @@ window.RH.license = (function(){
   A.posSearch = q => { posState.q = q; posGrid(); };
   A.posAdd = pid => {
     const p = RH.prod(pid); if(!p) return;
-    /* v16.14.51: a sold-out tile used to be a purely visual badge — the cashier
-       could still sell it. Now it is checked here, with an explicit override. */
-    const av = posAvail(p);
+    /* v16.14.52: selling a low/zero-stock item is NOT blocked. A real store
+       keeps selling when the stock ledger lags behind reality, so the cashier
+       gets no dialog and no toast — the tile badge plus the existing shortage
+       warning at checkout are the only signals. */
     if(!posState) posInit();
-    const inCart = (posState.items||[]).filter(i=>i.pid===pid).reduce((n,i)=>n+(i.qty||0),0);
-    const ar = RH.lang==='ar';
-    if(av.state==='off'){
-      const why = av.why==='missing'
-        ? (ar?'خامة في وصفته اتشالت من المخزن':'an ingredient in its recipe no longer exists')
-        : (ar?'المخزون خلص':'out of stock');
-      if(!window.confirm((ar?'⚠ '+p.name+' — '+why+'\n\nتحب تضيفه للطلب برضه؟':'⚠ '+p.name+' — '+why+'\n\nAdd it to the order anyway?'))){
-        U.toast(ar?'الصنف ناقد':'Out of stock', ar?'تم منع الإضافة — راجع المخزون أو الوصفة.':'Blocked — check stock or the recipe.','warn');
-        return;
-      }
-    } else if(isFinite(av.left) && inCart+1 > av.left){
-      if(!window.confirm(ar?'المتاح من '+p.name+': '+av.left+' فقط.\nتحب تزوّد عن المتاح؟':'Only '+av.left+' of '+p.name+' left.\nAdd more than available?')) return;
-    }
     const hasSizes = Array.isArray(p.sizes) && p.sizes.length > 0;
     if(hasSizes){
       /* v16.14.41: match the size too — otherwise adding a Large after a Small
