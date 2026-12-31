@@ -49,7 +49,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RestaurantHub">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.RH_CLEAN_BUILD = 1; window.RH_BUILD_TAG = 'BORGY-ANNUAL-v16.14.50-SYNC-TRUTH'; /* locked client build */</script>
+<script>window.RH_CLEAN_BUILD = 1; window.RH_BUILD_TAG = 'BORGY-ANNUAL-v16.14.51-POS-STOCK-TRUTH'; /* locked client build */</script>
 <script>
 /* Early IndexedDB opener. No data access happens until the local app boot code runs. */
 (function(w){
@@ -897,6 +897,13 @@ html[dir="rtl"] .pos-cats,html[dir="rtl"] .ow-chips{direction:rtl}
   .cal-grid{grid-template-columns:repeat(4,1fr)}
 }
 @media (max-width:720px){
+  /* v16.14.51: search takes its own row, branch name can never be clipped */
+  .filter-bar{gap:8px}
+  .f-search{flex:1 1 100%;max-width:none;min-width:0}
+  .br-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* v16.14.51: sync badge no longer sits on top of the order-type chips */
+  #rh-sync-badge{bottom:calc(env(safe-area-inset-bottom,0px) + 96px)!important;font-size:10px!important;padding:4px 8px!important;max-width:52vw!important;opacity:.9}
+  .pos-cats{padding-bottom:6px}
   .login{flex-direction:column}
   .login-brand{padding:34px 24px}
   .lb-stats{gap:22px;flex-wrap:wrap}
@@ -1262,7 +1269,7 @@ window.ICONS = P;
    · Static HTML uses data-i18n / data-i18n-ph / data-i18n-label
    ============================================================ */
 window.RH = window.RH || {};
-window.RH.BUILD = 'v16.14.50';
+window.RH.BUILD = 'v16.14.51';
 document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('login-build'); if(el) el.textContent = 'الإصدار '+window.RH.BUILD+' · مفعّل حتى 19 أكتوبر 2027'; });
 /* AUTO-INVENTORY: first boot after update — base ingredients (stock 0) + auto
    recipes for every product without one, so POS sales deduct stock immediately. */
@@ -3785,6 +3792,46 @@ window.RH.license = (function(){
   ];
   const TILE = {'بيف برجر':'#FFF1E6','تشيكن برجر':'#FDEBEB','برعي فرايز':'#FDF3E1','الاضافات':'#E2F5F3','سندوتشات':'#E9F0FE'};
 
+  /* ---------- v16.14.51: availability + Arabic-aware search ---------- */
+  const AR_NORM = v => (v==null?'':String(v)).toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,'')
+    .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[ؤئ]/g,'ي').replace(/\s+/g,' ').trim();
+
+  function posItemsTxt(n){
+    n = +n||0;
+    if(RH.lang!=='ar') return n+' '+(n===1?'item':'items');
+    if(n===1) return 'صنف واحد';
+    if(n===2) return 'صنفين';
+    if(n>=3 && n<=10) return n+' أصناف';
+    return n+' صنف';
+  }
+
+  /* v16.14.51: how many full portions can still be sold from stock.
+     Was: "stock<=0" only — ignored the recipe quantity and treated a deleted
+     ingredient as "available" because (undefined).stock<=0 is false.
+     Returns {state:'ok'|'low'|'off'|'norecipe', left:Number, why:'stock'|'missing'} */
+  function posAvail(p){
+    const rec = RH.activeRecipe(p && p.id);
+    const lines = (rec && Array.isArray(rec.lines)) ? rec.lines : [];
+    if(!lines.length) return {state:'norecipe'};
+    let servings = Infinity, missing = false;
+    for(let i=0;i<lines.length;i++){
+      const ln = lines[i];
+      if(!ln || ln.prod || !ln.ing) continue;   /* sub-item lines are costed, not stocked */
+      const g = RH.ing(ln.ing);
+      if(!g){ missing = true; continue; }       /* ingredient removed from master data */
+      const need = Number(ln.qty), stock = Number(g.stock);
+      if(!(need>0) || !isFinite(stock)) continue;
+      servings = Math.min(servings, stock/need);
+    }
+    if(missing) return {state:'off', left:0, why:'missing'};
+    if(servings===Infinity) return {state:'ok', left:Infinity};
+    const left = Math.floor(servings);
+    if(!(left>=1)) return {state:'off', left:0, why:'stock'};
+    return {state: left<=3 ? 'low':'ok', left};
+  }
+
   /* ================= POS ================= */
   let posState = null;
   function posInit(){
@@ -3819,6 +3866,23 @@ window.RH.license = (function(){
   A.posSearch = q => { posState.q = q; posGrid(); };
   A.posAdd = pid => {
     const p = RH.prod(pid); if(!p) return;
+    /* v16.14.51: a sold-out tile used to be a purely visual badge — the cashier
+       could still sell it. Now it is checked here, with an explicit override. */
+    const av = posAvail(p);
+    if(!posState) posInit();
+    const inCart = (posState.items||[]).filter(i=>i.pid===pid).reduce((n,i)=>n+(i.qty||0),0);
+    const ar = RH.lang==='ar';
+    if(av.state==='off'){
+      const why = av.why==='missing'
+        ? (ar?'خامة في وصفته اتشالت من المخزن':'an ingredient in its recipe no longer exists')
+        : (ar?'المخزون خلص':'out of stock');
+      if(!window.confirm((ar?'⚠ '+p.name+' — '+why+'\n\nتحب تضيفه للطلب برضه؟':'⚠ '+p.name+' — '+why+'\n\nAdd it to the order anyway?'))){
+        U.toast(ar?'الصنف ناقد':'Out of stock', ar?'تم منع الإضافة — راجع المخزون أو الوصفة.':'Blocked — check stock or the recipe.','warn');
+        return;
+      }
+    } else if(isFinite(av.left) && inCart+1 > av.left){
+      if(!window.confirm(ar?'المتاح من '+p.name+': '+av.left+' فقط.\nتحب تزوّد عن المتاح؟':'Only '+av.left+' of '+p.name+' left.\nAdd more than available?')) return;
+    }
     const hasSizes = Array.isArray(p.sizes) && p.sizes.length > 0;
     if(hasSizes){
       /* v16.14.41: match the size too — otherwise adding a Large after a Small
@@ -4034,17 +4098,27 @@ window.RH.license = (function(){
     const box = document.getElementById('pos-grid');
     if(!box) return;
     const s = posState;
-    const list = D.products.filter(p=>p.active!==false && (s.cat==='all'||p.cat===s.cat) && (!s.q || p.name.toLowerCase().includes(s.q.toLowerCase())));
+    /* v16.14.51: search also matches SKU and category, and ignores hamza/taa-marbuta spelling */
+    const q = AR_NORM(s.q||'');
+    const list = D.products.filter(p=>p.active!==false && (s.cat==='all'||p.cat===s.cat) && (!q || AR_NORM(p.name+' '+(p.sku||'')+' '+p.cat+' '+RH.t(p.cat)).includes(q)));
     box.innerHTML = list.map(p=>{
-      const rec = RH.activeRecipe(p.id);
-      const lines = (rec && Array.isArray(rec.lines)) ? rec.lines : [];
-      const off = lines.length>0 && lines.some(ln=>ln && !ln.prod && ln.ing && (RH.ing(ln.ing)||{}).stock<=0);
-      const noRecipe = lines.length===0;
-      return '<button class="pos-prod'+(off?' off':'')+'"'+((p.desc||noRecipe)? ' title="'+U.esc((p.desc?p.desc+' · ':'')+(noRecipe?(RH.lang==='ar'?'لا توجد وصفة نشطة — لن يُخصم المخزون':'No active recipe — stock will not be deducted'):''))+'"':'')+' onclick="RHActs.posAdd(\''+p.id+'\')">'
+      const av = posAvail(p);
+      const off = av.state==='off', noRecipe = av.state==='norecipe', low = av.state==='low';
+      const ar = RH.lang==='ar';
+      const hint = off
+        ? (av.why==='missing' ? (ar?'خامة في الوصفة غير موجودة — أصلح الوصفة':'An ingredient in the recipe is missing') : (ar?'المخزون لا يكفي لصنف واحد':'Not enough stock for one portion'))
+        : (noRecipe ? (ar?'لا توجد وصفة نشطة — لن يُخصم المخزون':'No active recipe — stock will not be deducted')
+        : (low ? (ar?'باقي '+av.left+' فقط':'Only '+av.left+' left') : ''));
+      const badge = off
+        ? '<span class="pp-off badge red">'+U.esc(av.why==='missing' ? (ar?'خامة ناقصة':'Missing stock') : RH.t('Out'))+'</span>'
+        : (noRecipe ? '<span class="pp-off badge amber" style="font-size:9px">⚠ '+U.esc(ar?'بلا وصفة':'No recipe')+'</span>'
+        : (low ? '<span class="pp-off badge amber">'+U.esc(ar?'آخر '+av.left:'Last '+av.left)+'</span>' : ''));
+      const title = [p.desc||'', hint].filter(Boolean).join(' · ');
+      return '<button class="pos-prod'+(off?' off':'')+'"'+(title? ' title="'+U.esc(title)+'"':'')+' onclick="RHActs.posAdd(\''+p.id+'\')">'
       + '<span class="pp-ico" style="background:'+(TILE[p.cat]||'#EEF1F6')+'">'+U.esc(p.emoji)+'</span>'
       + '<span class="pp-name">'+U.esc(p.name)+'</span>'
       + '<span class="pp-price">'+RH.t('EGP')+' '+p.price+((Array.isArray(p.sizes)&&p.sizes.length)?' <small>'+RH.t(' · from ')+Math.min(...p.sizes.map(s2=>s2.price))+'</small>':'')+'</span>'
-      + (off?'<span class="pp-off badge red">'+RH.t('Out')+'</span>':(noRecipe?'<span class="pp-off badge amber" style="font-size:9px">⚠ '+(RH.lang==='ar'?'بلا وصفة':'No recipe')+'</span>':''))
+      + badge
       + '</button>';
     }).join('') || '<div class="empty">'+U.esc(RH.t('No products in this category.'))+'</div>';
   }
@@ -4057,8 +4131,8 @@ window.RH.license = (function(){
       root.innerHTML =
         '<div class="pos-layout">'
         + '<div>'
-        + '<div class="filter-bar" style="margin-bottom:10px"><div class="f-search"><span>🔍</span><input placeholder="'+U.esc(RH.t('Search menu…')+' '+D.products.length+' '+RH.t('items'))+'" aria-label="'+U.esc(RH.t('Search menu…'))+'" value="'+(posState.q||'')+'" oninput="RHActs.posSearch(this.value)"></div>'
-        + '<span class="muted small" style="font-weight:700">'+U.esc(RH.t('Branch: '))+'<b style="color:var(--ink)">'+(RH.branch(posState.branch)||{}).name+'</b></span>'
+        + '<div class="filter-bar" style="margin-bottom:10px"><div class="f-search"><span>🔍</span><input placeholder="'+U.esc(RH.t('Search menu…')+' '+posItemsTxt(D.products.filter(x=>x.active!==false).length))+'" aria-label="'+U.esc(RH.t('Search menu…'))+'" value="'+(posState.q||'')+'" oninput="RHActs.posSearch(this.value)"></div>'
+        + '<span class="muted small br-name" style="font-weight:700">'+U.esc(RH.t('Branch: '))+'<b style="color:var(--ink)">'+(RH.branch(posState.branch)||{}).name+'</b></span>'
         + '<span class="pill-row" style="margin-inline-start:auto"><button class="btn sm" onclick="RHActs.tblAdd()">🪑 ＋ '+U.esc(RH.t('Add Table'))+'</button><button class="btn sm" onclick="RHActs.custAdd()">👤 ＋ '+U.esc(RH.t('Add Customer'))+'</button>'+driveSaveBtn+'</span></div>'
         + '<div class="pos-cats" id="pos-cats">'+CATS.map(c=>'<button class="pos-cat'+(posState.cat===c.id?' active':'')+'" onclick="RHActs.posCat(\''+c.id+'\')"><span class="pc-ico">'+c.ico+'</span><span>'+U.esc(RH.t(c.name))+'</span></button>').join('')+'</div>'
         + '<div class="pos-grid" id="pos-grid"></div>'
