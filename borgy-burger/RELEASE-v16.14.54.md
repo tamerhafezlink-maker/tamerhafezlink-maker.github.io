@@ -1,7 +1,7 @@
 # برعي برجر — تحديث v16.14.54
 
 **التاريخ:** 31 ديسمبر 2026
-**الملف:** `RestaurantHub-BORGY-v16.14.54-cloudflare-pages.zip` (21 ملف · 1,515,200 بايت · md5 `8096e8faebc81cf0d749821026459d24`)
+**الملف:** `RestaurantHub-BORGY-v16.14.54-cloudflare-pages.zip` (21 ملف · 1,515,199 بايت · md5 `7438059994698deef7b11b2112f4f720`)
 **التاج:** `BORGY-ANNUAL-v16.14.54-CATS-TABLES-VAT`
 
 ---

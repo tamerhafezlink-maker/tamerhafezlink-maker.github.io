@@ -1,4 +1,4 @@
-/* RestaurantHub Borgy v16.14.53 — offline shell; external APIs remain network-only. */
+/* RestaurantHub Borgy v16.14.54 — offline shell; external APIs remain network-only. */
 'use strict';
 const CACHE='rh-borgy-v16.14.54';
 const CORE=['/','/borgy.html','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
