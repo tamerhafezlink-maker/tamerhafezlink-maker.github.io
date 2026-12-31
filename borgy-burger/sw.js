@@ -1,6 +1,6 @@
-/* RestaurantHub Borgy v16.14.52 — offline shell; external APIs remain network-only. */
+/* RestaurantHub Borgy v16.14.53 — offline shell; external APIs remain network-only. */
 'use strict';
-const CACHE='rh-borgy-v16.14.52';
+const CACHE='rh-borgy-v16.14.53';
 const CORE=['/','/borgy.html','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(CORE);await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith('rh-borgy-')&&k!==CACHE).map(k=>caches.delete(k)));await self.clients.claim();})()));
