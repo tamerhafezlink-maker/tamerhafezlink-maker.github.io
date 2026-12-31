@@ -1,0 +1,63 @@
+RestaurantHub / Borgy — v16.14.36 مرشح محلي — مخزون ومشتريات وإغلاق وردية
+=========================================================
+
+Cashier Save behavior
+---------------------
+- Uses the exact owner-approved Drive file ID; it does not guess among duplicate
+  same-name files. When prompted on a store device, paste the ID shown in Drive
+  settings on the working owner mobile. Saving the ID is local-only.
+- Reads the latest Drive file and checks its version immediately before upload.
+  When that check detects a concurrent update, it re-reads and retries up to
+  twice. This is best-effort only: Drive API v3 does not document an atomic
+  compare-and-swap for content uploads, so a write racing after the check cannot
+  be ruled out by client-side code alone.
+- Appends unique cashier operational records (orders, transactions, shifts,
+  customers, reservations, waste, expenses, production, activity and price
+  changes). It does not delete owner records or use the cashier database as the
+  replacement for the owner file. Conflicting offline-created invoices are
+  renumbered so both distinct sales are retained; matching active orders can
+  accept a cashier completion while terminal owner states remain authoritative.
+- Newly appended stock-ledger movements are applied to the latest Drive
+  ingredient quantities; customer loyalty totals are updated from newly merged
+  completed orders. This uses recorded transactions/recipes, not direct SKU
+  stock deduction.
+- For unresolved same-ID conflicts, the latest Drive record wins. Local and
+  remote safety snapshots are saved first; if snapshot saving fails, nothing is
+  uploaded.
+- Owner-controlled catalog/settings remain based on the latest Drive copy.
+- The cashier button does not show a replacement confirmation for the normal
+  append-merge path. OAuth may still ask for sign-in when its token expires.
+
+Duplicate-name pairing
+----------------------
+If multiple files named Borgy-RestaurantHub-cloud-v1.json are visible, the app
+will not guess. Copy the ID shown in Google Drive settings on the working owner
+mobile, press Cashier Save on the store device, and paste the ID when prompted.
+The ID is saved only in that device's local settings after it validates. No file
+is renamed or deleted; no Drive content is written while selecting the ID.
+
+Owner pull safety
+-----------------
+The existing Owner pull still creates local safety snapshots and leaves
+Drive unchanged during recovery. Auto-sync remains paused after a successful
+pull until the owner reviews counts and re-enables it.
+
+Manual Cloudflare Pages upload
+------------------------------
+This is the Borgy v16.14.36 save-durability web-only candidate. Unzip it and upload the package
+contents to the existing Borgy Pages project. Do not use the blank client
+starter package. This candidate is not deployed and has not written to Drive. The new save confirmation is local to each device; it does not confirm that Google Drive or other devices have synced.
+
+Validation limits
+-----------------
+Local unit/mocked tests and static checks only. No live OAuth/Drive operation
+or Cloudflare deployment was performed.
+
+Local v16.14.31 fixes: low-stock warnings while allowing the posted movement; immediate local persistence; finite receipt validation; blocked supplier overpayment; full-PO receiving only; and negative drawer counts require a note. Negative purchase prices remain enabled by owner decision. This bundle is not deployed. The current candidate still contains demo credentials (1234); review/remove them before any live release.
+
+Shift-close hotfix v16.14.31: cashier/Drive merge now updates the existing shift record when an open shift is closed, instead of re-keying the closed record and leaving the old open record behind. Distinct shifts that truly collide on ID are still preserved and re-keyed. This package is local only; it has not been deployed.
+
+
+Shift-close record sync v16.14.35
+---------------------------------
+The Daily Shifts page contains an additional manual, per-shift Google Drive panel. It creates or reads only the selected close-event JSON file. This feature never calls the existing full-database Drive sync. The original Drive settings, cashier save, owner pull, and auto-sync logic are unchanged. Each device still has a separate local IndexedDB database. No automatic shift close or full database transfer is performed by the new panel.
